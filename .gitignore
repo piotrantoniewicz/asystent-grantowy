@@ -54,3 +54,7 @@ next-env.d.ts
 
 # Wynik ostatniego pomiaru (npm run pomiar:cache) — surowe dane, nie kod
 scripts/wynik-pomiaru-cache.txt
+
+# notatki robocze / instrukcje dla agenta i zrzuty ekranu (nie do publicznego repo)
+/POPRAWKI-*.md
+/Zrzut ekranu*.png
