@@ -23,11 +23,17 @@ export default async function LogowaniePage({
           </p>
         </div>
 
-        {error && (
+        {error === "limit" ? (
+          <p className="rounded bg-danger-soft px-3 py-2 text-sm text-danger">
+            Na dziś wysłaliśmy już zbyt wiele linków logujących na ten adres
+            albo z tej sieci. Sprawdź skrzynkę (także folder spam) — link
+            z wcześniejszego maila nadal działa. Nowy możesz zamówić jutro.
+          </p>
+        ) : error ? (
           <p className="rounded bg-danger-soft px-3 py-2 text-sm text-danger">
             Nie udało się wysłać linku logującego. Spróbuj ponownie.
           </p>
-        )}
+        ) : null}
 
         <form
           action={async (formData) => {
@@ -37,22 +43,9 @@ export default async function LogowaniePage({
               .toLowerCase();
             if (!email) return;
 
-            // Limit 10 maili dziennie na adres — ochrona przed spamem przez Resend.
-            const { createHash } = await import("node:crypto");
-            const { prisma } = await import("@/lib/db");
-            const day = new Date().toISOString().slice(0, 10);
-            const hash = createHash("sha256").update(email).digest("hex").slice(0, 16);
-            const key = `login:${hash}:${day}`;
-
-            const quota = await prisma.freeQuota.upsert({
-              where: { id: key },
-              create: { id: key, used: 1 },
-              update: { used: { increment: 1 } },
-            });
-            if (quota.used > 10) {
-              return;
-            }
-
+            // Dzienny limit maili (na adres i na IP) sprawdza callback `signIn`
+            // w `src/lib/auth.ts` — tam obejmuje też wywołania z pominięciem
+            // tego formularza.
             await signIn("resend", { email, redirectTo: callbackUrl || "/" });
           }}
           className="space-y-3"

@@ -1,3 +1,4 @@
+import { requireAdminPage } from "@/lib/admin";
 import { getAdminStats } from "@/lib/admin/stats";
 
 function StatCard({
@@ -30,6 +31,7 @@ function odmianaRund(n: number) {
 }
 
 export default async function AdminDashboardPage() {
+  await requireAdminPage();
   const stats = await getAdminStats();
 
   // Liczymy wszystkie wersje danego modelu razem — starsze odpowiedzi mają

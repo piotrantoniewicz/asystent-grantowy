@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { requireAdminPage } from "@/lib/admin";
 import { prisma } from "@/lib/db";
 
 const PAGE_SIZE = 20;
@@ -8,6 +9,7 @@ export default async function AdminConversationsPage({
 }: {
   searchParams: Promise<{ page?: string; email?: string }>;
 }) {
+  await requireAdminPage();
   const { page: pageParam, email } = await searchParams;
   const page = Math.max(1, Number.parseInt(pageParam ?? "1", 10) || 1);
 

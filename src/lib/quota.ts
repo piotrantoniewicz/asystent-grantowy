@@ -9,20 +9,33 @@ export function deviceQuotaKey(deviceId: string): string {
   return `device:${deviceId}`;
 }
 
-export function ipQuotaKey(ip: string, date: Date): string {
+/**
+ * Skrót wartości (IP, e-mail) solony `AUTH_SECRET` — do kluczy w `FreeQuota`,
+ * żeby w bazie nie leżały surowe adresy, a bez sekretu nie dało się ich
+ * odtworzyć, zgadując po kolei.
+ */
+export function secretHash(value: string): string {
   const secret = process.env.AUTH_SECRET;
   if (!secret) throw new Error("Brak AUTH_SECRET w zmiennych środowiskowych.");
 
-  const hash = createHash("sha256")
-    .update(ip + secret)
+  return createHash("sha256")
+    .update(value + secret)
     .digest("hex")
     .slice(0, 16);
+}
+
+export function ipQuotaKey(ip: string, date: Date): string {
   const day = date.toISOString().slice(0, 10);
-  return `ip:${hash}:${day}`;
+  return `ip:${secretHash(ip)}:${day}`;
 }
 
 export function getClientIp(request: Request): string {
-  const forwardedFor = request.headers.get("x-forwarded-for");
+  return clientIpFromHeaders(request.headers);
+}
+
+/** Jak `getClientIp`, gdy pod ręką są same nagłówki (np. `headers()` z Next.js). */
+export function clientIpFromHeaders(headers: Headers): string {
+  const forwardedFor = headers.get("x-forwarded-for");
   if (!forwardedFor) return "local";
   return forwardedFor.split(",")[0].trim() || "local";
 }

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { requireAdminPage } from "@/lib/admin";
 import { prisma } from "@/lib/db";
 import { getFreeQuestionsLimit } from "@/lib/settings";
 import AddQuestionsForm from "@/components/admin/AddQuestionsForm";
@@ -10,6 +11,7 @@ export default async function AdminUsersPage({
 }: {
   searchParams: Promise<{ page?: string }>;
 }) {
+  await requireAdminPage();
   const { page: pageParam } = await searchParams;
   const page = Math.max(1, Number.parseInt(pageParam ?? "1", 10) || 1);
 

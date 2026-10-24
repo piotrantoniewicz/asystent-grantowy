@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { requireAdminPage } from "@/lib/admin";
 import { prisma } from "@/lib/db";
 
 export default async function AdminConversationDetailPage({
@@ -7,6 +8,7 @@ export default async function AdminConversationDetailPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  await requireAdminPage();
   const { id } = await params;
 
   const conversation = await prisma.conversation.findUnique({

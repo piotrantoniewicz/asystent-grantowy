@@ -1,6 +1,5 @@
-import { notFound } from "next/navigation";
 import Link from "next/link";
-import { requireAdminSession } from "@/lib/admin";
+import { requireAdminPage } from "@/lib/admin";
 
 const TABS = [
   { href: "/admin", label: "Pulpit" },
@@ -14,8 +13,7 @@ export default async function AdminLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const session = await requireAdminSession();
-  if (!session) notFound();
+  await requireAdminPage();
 
   return (
     <div className="flex-1 bg-background">
