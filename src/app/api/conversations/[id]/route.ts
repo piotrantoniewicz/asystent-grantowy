@@ -16,8 +16,17 @@ export async function GET(
     where: { id },
     include: {
       messages: { orderBy: { createdAt: "asc" } },
+      // Tylko pola, których potrzebuje ekran rozmowy. `contextBlob`
+      // i `indexBlob` (gotowe kawałki promptu, potrafią mieć setki tysięcy
+      // znaków na źródło) zostają na serwerze — przeglądarka ich nie używa.
       scrapedSources: {
-        include: {
+        select: {
+          id: true,
+          kind: true,
+          rootUrl: true,
+          status: true,
+          summary: true,
+          createdAt: true,
           pages: { select: { url: true, title: true, contentType: true } },
         },
       },

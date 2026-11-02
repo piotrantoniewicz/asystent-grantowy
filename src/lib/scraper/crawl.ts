@@ -69,6 +69,40 @@ function isPdfLink(url: string): boolean {
   return /\.pdf($|\?)/i.test(url);
 }
 
+function isPdfResponse(contentType: string, body: Uint8Array): boolean {
+  if (contentType.includes("application/pdf")) return true;
+  // Część serwerów podaje PDF jako `application/octet-stream` — rozpoznajemy
+  // go wtedy po nagłówku pliku „%PDF".
+  return (
+    contentType.includes("application/octet-stream") &&
+    new TextDecoder().decode(body.subarray(0, 5)) === "%PDF-"
+  );
+}
+
+function siteHost(hostname: string): string {
+  return hostname.toLowerCase().replace(/^www\./, "");
+}
+
+/**
+ * Czy link prowadzi do tej samej witryny. `fundacja.pl` i `www.fundacja.pl`
+ * to ta sama witryna — bez tego przekierowanie strony głównej na wariant
+ * z `www` sprawiało, że każda podstrona wyglądała na obcą domenę i crawler
+ * kończył na stronie głównej.
+ */
+export function isSameSite(url: URL, allowedHosts: Set<string>): boolean {
+  return allowedHosts.has(siteHost(url.hostname));
+}
+
+function pdfTitle(url: string): string {
+  const fileName = new URL(url).pathname.split("/").pop() || url;
+  try {
+    return decodeURIComponent(fileName);
+  } catch {
+    // Nazwa z błędnym kodowaniem (np. „%E9") — pokaż ją tak, jak jest.
+    return fileName;
+  }
+}
+
 function contentHash(text: string): string {
   return createHash("sha256").update(text).digest("hex");
 }
@@ -94,6 +128,10 @@ export async function crawlSite(
   const matchedPdfUrls = new Set<string>();
   const otherPdfUrls = new Set<string>();
   const pages: CrawledPage[] = [];
+  // Witryny, z których bierzemy podstrony: adres wklejony przez użytkownika
+  // oraz ten, na który przekierował (np. stara domena → nowa).
+  const allowedHosts = new Set([siteHost(root.hostname)]);
+  const pdfCount = () => pages.filter((p) => p.contentType === "pdf").length;
 
   const queue: QueueItem[] = [{ url: root.toString(), depth: 0 }];
   visited.add(root.toString());
@@ -119,6 +157,35 @@ export async function crawlSite(
     const fetched = await safeFetch(item.url, MAX_FILE_BYTES);
     if (!fetched.ok) {
       onProgress({ event: "skip", url: item.url, reason: fetched.error });
+      continue;
+    }
+
+    if (isRoot) {
+      const finalUrl = new URL(fetched.url);
+      allowedHosts.add(siteHost(finalUrl.hostname));
+      visited.add(finalUrl.toString());
+    }
+
+    // Adres prowadzi wprost do PDF-a — najczęściej użytkownik wkleja link do
+    // regulaminu konkursu. Czytamy go jak każdy inny dokument.
+    if (isPdfResponse(fetched.contentType, fetched.body)) {
+      if (pdfCount() >= MAX_PDF_PAGES) continue;
+      const result = await extractPdfText(fetched.body);
+      if (!result.ok) {
+        onProgress({ event: "skip", url: item.url, reason: result.error });
+        continue;
+      }
+      const hash = contentHash(result.text);
+      if (seenHashes.has(hash)) continue;
+      seenHashes.add(hash);
+      visited.add(fetched.url);
+      pages.push({
+        url: fetched.url,
+        title: pdfTitle(fetched.url),
+        contentType: "pdf",
+        textContent: result.text,
+      });
+      onProgress({ event: "page", url: fetched.url, contentType: "pdf" });
       continue;
     }
 
@@ -158,7 +225,7 @@ export async function crawlSite(
         } catch {
           continue;
         }
-        if (linkUrl.hostname !== root.hostname) continue;
+        if (!isSameSite(linkUrl, allowedHosts)) continue;
         if (visited.has(linkUrl.toString())) continue;
         if (!matchesKeywords(link, keywords)) continue;
 
@@ -170,7 +237,8 @@ export async function crawlSite(
 
   if (kind === "grant") {
     for (const pdfUrl of [...matchedPdfUrls, ...otherPdfUrls.values()]) {
-      if (pages.filter((p) => p.contentType === "pdf").length >= MAX_PDF_PAGES) break;
+      if (pdfCount() >= MAX_PDF_PAGES) break;
+      if (visited.has(pdfUrl)) continue;
 
       const fetched = await safeFetch(pdfUrl, MAX_FILE_BYTES);
       if (!fetched.ok) {
@@ -188,8 +256,12 @@ export async function crawlSite(
       if (seenHashes.has(hash)) continue;
       seenHashes.add(hash);
 
-      const title = decodeURIComponent(pdfUrl.split("/").pop() ?? pdfUrl);
-      pages.push({ url: fetched.url, title, contentType: "pdf", textContent: result.text });
+      pages.push({
+        url: fetched.url,
+        title: pdfTitle(pdfUrl),
+        contentType: "pdf",
+        textContent: result.text,
+      });
       onProgress({ event: "page", url: fetched.url, contentType: "pdf" });
     }
   }

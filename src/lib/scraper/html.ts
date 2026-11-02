@@ -14,12 +14,51 @@ const REMOVE_SELECTORS = [
   "script",
   "style",
   "noscript",
+  "template",
+  "svg",
+  "iframe",
+  // Listy rozwijane i pola formularzy — sama lista opcji (np. 16 województw)
+  // to szum, nie treść. Przyciski zostają: w FAQ bywają nimi pytania.
+  "select",
+  "textarea",
   "header",
   "[role=navigation]",
   "[class*=cookie]",
   "[id*=cookie]",
   "[class*=menu]",
 ];
+
+// Elementy, które zaczynają nową linię tekstu. Tabele są wcześniej zamieniane
+// na akapity, więc ich tu nie ma.
+const BLOCK_TAGS = new Set([
+  "address",
+  "article",
+  "aside",
+  "blockquote",
+  "dd",
+  "details",
+  "div",
+  "dl",
+  "dt",
+  "figcaption",
+  "figure",
+  "form",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "li",
+  "main",
+  "ol",
+  "p",
+  "pre",
+  "section",
+  "summary",
+  "ul",
+]);
+const BLOCK_SELECTOR = [...BLOCK_TAGS].join(", ");
 
 // Wybierz kontener treści głównej; jeśli go nie ma albo jest pusty, użyj body.
 function pickContentRoot($: cheerio.CheerioAPI) {
@@ -74,26 +113,60 @@ export function extractHtml(html: string, baseUrl: string): ExtractedHtml {
   });
 
   const lines: string[] = [];
-  pickContentRoot($)
-    .find("h1, h2, h3, h4, h5, h6, p, li")
-    .each((_, el) => {
-      // Pomiń kontenery zawierające inne wybrane elementy (unikamy duplikacji
-      // treści zagnieżdżonych akapitów/list wewnątrz siebie).
-      if ($(el).find("h1, h2, h3, h4, h5, h6, p, li").length > 0) return;
+  // Znacznik punktu listy czeka na pierwszą linię tekstu w <li> — także gdy
+  // tekst siedzi głębiej, np. w <li><p>…</p></li>.
+  let pendingBullet: string | null = null;
 
-      const tag = (el as { tagName?: string }).tagName?.toLowerCase();
-      const text = $(el).text().replace(/\s+/g, " ").trim();
-      if (!text) return;
+  function pushLine(tag: string, rawText: string) {
+    const text = rawText.replace(/\s+/g, " ").trim();
+    if (!text) return;
+    if (/^h[1-6]$/.test(tag)) {
+      lines.push(`${"#".repeat(Number(tag[1]))} ${text}`);
+      return;
+    }
+    lines.push(pendingBullet !== null ? `${pendingBullet}${text}` : text);
+    pendingBullet = null;
+  }
 
-      if (tag && /^h[1-6]$/.test(tag)) {
-        const level = Number(tag[1]);
-        lines.push(`${"#".repeat(level)} ${text}`);
-      } else if (tag === "li") {
-        lines.push(`- ${text}`);
-      } else {
-        lines.push(text);
-      }
-    });
+  // Przechodzi drzewo i z każdego bloku bierze WŁASNY tekst — ten, który nie
+  // leży w zagnieżdżonym bloku. Dawniej punkt listy z podpunktami był pomijany
+  // w całości („Wkład własny 20%:" znikał, zostawały same podpunkty), a tekst
+  // wpisany wprost w <div> nie trafiał nigdzie.
+  function visitBlock(el: Parameters<typeof $>[0], tag: string, listDepth: number) {
+    if (tag === "li") pendingBullet = `${"  ".repeat(Math.max(0, listDepth - 1))}- `;
+    let buffer = "";
+    $(el)
+      .contents()
+      .each((_, node) => {
+        if (node.type === "text") {
+          buffer += $(node).text();
+          return;
+        }
+        if (node.type !== "tag") return;
+        const childTag = (node as { tagName?: string }).tagName?.toLowerCase() ?? "";
+        if (childTag === "br") {
+          buffer += " ";
+          return;
+        }
+        // Element liniowy (<a>, <span>, <strong>…) to część bieżącego zdania,
+        // chyba że sam zawiera bloki — np. kafelek <a><h3>…</h3><p>…</p></a>.
+        const isBlock = BLOCK_TAGS.has(childTag) || $(node).find(BLOCK_SELECTOR).length > 0;
+        if (!isBlock) {
+          buffer += $(node).text();
+          return;
+        }
+        pushLine(tag, buffer);
+        buffer = "";
+        const isList = childTag === "ul" || childTag === "ol";
+        visitBlock(node, childTag, isList ? listDepth + 1 : listDepth);
+      });
+    pushLine(tag, buffer);
+    if (tag === "li") pendingBullet = null;
+  }
+
+  const contentRoot = pickContentRoot($);
+  const rootEl = contentRoot.get(0);
+  if (rootEl) visitBlock(rootEl, "", 0);
 
   const text = lines.join("\n");
   return { title, text, links };

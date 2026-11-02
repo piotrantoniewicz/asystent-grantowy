@@ -45,6 +45,25 @@ export function buildSourceContext(params: {
 }
 
 /**
+ * Z każdego adresu zostawia tylko najnowszą wersję. „Odśwież" dopisuje nowy
+ * wiersz zamiast nadpisywać stary (stary zostaje jako historia w rozmowie),
+ * więc bez tego AI dostawałoby naraz starą i nową wersję tego samego konkursu
+ * — np. dwa różne terminy naboru. Wynik jest posortowany od najstarszego, żeby
+ * kolejność źródeł w prompcie (a więc i cache) nie skakała między pytaniami.
+ */
+export function latestSourceVersions<
+  T extends { kind: ScrapedSourceKind; rootUrl: string; createdAt: Date },
+>(sources: T[]): T[] {
+  const latest = new Map<string, T>();
+  for (const source of sources) {
+    const key = `${source.kind} ${source.rootUrl}`;
+    const previous = latest.get(key);
+    if (!previous || source.createdAt > previous.createdAt) latest.set(key, source);
+  }
+  return [...latest.values()].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+}
+
+/**
  * Skleja gotowe kawałki wszystkich źródeł rozmowy w jeden blok dokumentacji.
  *
  * Organizacja idzie przed konkursem, żeby przy wyczerpaniu budżetu to strona

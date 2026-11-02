@@ -24,6 +24,7 @@ import {
   assembleSourceIndex,
   buildSourceContext,
   buildSourceIndex,
+  latestSourceVersions,
 } from "@/lib/ai/context";
 import {
   buildDocsToolContext,
@@ -48,8 +49,8 @@ import {
 
 export const maxDuration = 300;
 
-function loadConversation(conversationId: string) {
-  return prisma.conversation.findUnique({
+async function loadConversation(conversationId: string) {
+  const conversation = await prisma.conversation.findUnique({
     where: { id: conversationId },
     include: {
       messages: { orderBy: { createdAt: "asc" } },
@@ -58,9 +59,12 @@ function loadConversation(conversationId: string) {
       // używamy najwyżej 350 tys. znaków) kosztowało sekundy przy każdym pytaniu.
       scrapedSources: {
         where: { status: "done" },
+        orderBy: { createdAt: "asc" },
         select: {
           id: true,
           kind: true,
+          rootUrl: true,
+          createdAt: true,
           summary: true,
           contextBlob: true,
           indexBlob: true,
@@ -68,6 +72,12 @@ function loadConversation(conversationId: string) {
       },
     },
   });
+  if (!conversation) return null;
+  // Po „odśwież" w bazie są obie wersje źródła — do AI idzie tylko najnowsza.
+  return {
+    ...conversation,
+    scrapedSources: latestSourceVersions(conversation.scrapedSources),
+  };
 }
 
 export async function POST(request: Request) {
@@ -615,10 +625,9 @@ export async function POST(request: Request) {
           // `thinking` z podpisem) — inaczej API odrzuci kolejne wywołanie.
           messages.push({ role: "assistant", content: roundMessage.content });
 
-          const limitReached = docsBudgetExhausted({
-            round: toolRounds,
-            charsUsed: toolCharsUsed,
-          });
+          // Ustawiane, gdy choć jedno wywołanie w tej rundzie dostało odmowę
+          // z powodu limitu — wtedy w następnej rundzie odbieramy narzędzia.
+          let limitReached = false;
 
           // Narzędzia wykonujemy PO KOLEI, nie równolegle — po to, żeby czas
           // w logu dało się przypisać konkretnemu wywołaniu. Jeśli pomiar pokaże,
@@ -627,7 +636,15 @@ export async function POST(request: Request) {
           const toolLog: string[] = [];
           for (const toolUse of toolUses) {
             const toolStartedAt = Date.now();
-            const result = limitReached
+            // Budżet sprawdzamy przed KAŻDYM wywołaniem, nie raz na rundę —
+            // model potrafi poprosić naraz o kilka stron po 30 tys. znaków
+            // i wtedy jedno sprawdzenie na rundę przepuszczało je wszystkie.
+            const callOverBudget = docsBudgetExhausted({
+              round: toolRounds,
+              charsUsed: toolCharsUsed,
+            });
+            if (callOverBudget) limitReached = true;
+            const result = callOverBudget
               ? toolLimitResult()
               : await runDocsTool(toolUse.name, toolUse.input, docsToolContext);
             toolCharsUsed += result.content.length;
@@ -635,7 +652,7 @@ export async function POST(request: Request) {
             toolLog.push(
               `${toolUse.name}(${JSON.stringify(toolUse.input).slice(0, 60)}) ` +
                 `${Date.now() - toolStartedAt} ms, ${result.content.length} zn.` +
-                `${result.isError ? ", BŁĄD" : ""}${limitReached ? ", LIMIT" : ""}`,
+                `${result.isError ? ", BŁĄD" : ""}${callOverBudget ? ", LIMIT" : ""}`,
             );
             toolResults.push({
               type: "tool_result",

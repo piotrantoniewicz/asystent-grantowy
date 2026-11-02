@@ -53,6 +53,69 @@ describe("extractHtml", () => {
     expect(result.text).not.toContain("Losowy widget");
   });
 
+  it("keeps the text of a list item that has nested sub-items", () => {
+    const html = `
+      <ul>
+        <li>Wkład własny 20%, w tym:
+          <ul><li>wkład finansowy</li><li>wkład osobowy</li></ul>
+        </li>
+        <li>Okres realizacji do 12 miesięcy</li>
+      </ul>
+    `;
+    const result = extractHtml(html, "https://example.com/");
+    expect(result.text.split("\n")).toEqual([
+      "- Wkład własny 20%, w tym:",
+      "  - wkład finansowy",
+      "  - wkład osobowy",
+      "- Okres realizacji do 12 miesięcy",
+    ]);
+  });
+
+  it("keeps the list marker when item text sits inside a paragraph", () => {
+    const html = `<ol><li><p>Kto może składać wniosek</p></li></ol>`;
+    const result = extractHtml(html, "https://example.com/");
+    expect(result.text).toBe("- Kto może składać wniosek");
+  });
+
+  it("reads text written directly inside <div> blocks", () => {
+    const html = `
+      <div class="info">
+        <div>Termin naboru: 30.11.2026</div>
+        <div>Kwota dotacji: <strong>do 50 000 zł</strong></div>
+      </div>
+    `;
+    const result = extractHtml(html, "https://example.com/");
+    expect(result.text).toContain("Termin naboru: 30.11.2026");
+    expect(result.text).toContain("Kwota dotacji: do 50 000 zł");
+  });
+
+  it("splits text around nested blocks without duplicating it", () => {
+    const html = `
+      <div>Wstęp do sekcji
+        <p>Akapit w środku</p>
+        Zakończenie sekcji
+        <a href="/x"><h3>Kafelek</h3><p>Opis kafelka</p></a>
+      </div>
+    `;
+    const result = extractHtml(html, "https://example.com/");
+    expect(result.text.split("\n")).toEqual([
+      "Wstęp do sekcji",
+      "Akapit w środku",
+      "Zakończenie sekcji",
+      "### Kafelek",
+      "Opis kafelka",
+    ]);
+  });
+
+  it("skips dropdown option lists", () => {
+    const html = `
+      <p>Wybierz województwo</p>
+      <select><option>dolnośląskie</option><option>lubuskie</option></select>
+    `;
+    const result = extractHtml(html, "https://example.com/");
+    expect(result.text).toBe("Wybierz województwo");
+  });
+
   it("falls back to <body> when <main> is empty or missing content", () => {
     const html = `
       <html><head><title>Strona testowa</title></head>

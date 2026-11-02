@@ -6,8 +6,39 @@ import {
   assembleSourceIndex,
   buildSourceContext,
   buildSourceIndex,
+  latestSourceVersions,
   parseSourceIndex,
 } from "./context";
+
+describe("latestSourceVersions", () => {
+  const at = (day: number) => new Date(`2026-10-${String(day).padStart(2, "0")}T12:00:00Z`);
+
+  it("po odświeżeniu zostawia tylko najnowszą wersję adresu", () => {
+    const result = latestSourceVersions([
+      { id: "stary", kind: "grant" as const, rootUrl: "https://k.pl/", createdAt: at(1) },
+      { id: "org", kind: "organization" as const, rootUrl: "https://o.pl/", createdAt: at(2) },
+      { id: "nowy", kind: "grant" as const, rootUrl: "https://k.pl/", createdAt: at(3) },
+    ]);
+    expect(result.map((s) => s.id)).toEqual(["org", "nowy"]);
+  });
+
+  it("nie łączy różnych adresów ani tego samego adresu jako innego rodzaju", () => {
+    const result = latestSourceVersions([
+      { id: "a", kind: "grant" as const, rootUrl: "https://a.pl/", createdAt: at(1) },
+      { id: "b", kind: "grant" as const, rootUrl: "https://b.pl/", createdAt: at(2) },
+      { id: "a-org", kind: "organization" as const, rootUrl: "https://a.pl/", createdAt: at(3) },
+    ]);
+    expect(result.map((s) => s.id)).toEqual(["a", "b", "a-org"]);
+  });
+
+  it("nie zależy od kolejności wejścia", () => {
+    const result = latestSourceVersions([
+      { id: "nowy", kind: "grant" as const, rootUrl: "https://k.pl/", createdAt: at(3) },
+      { id: "stary", kind: "grant" as const, rootUrl: "https://k.pl/", createdAt: at(1) },
+    ]);
+    expect(result.map((s) => s.id)).toEqual(["nowy"]);
+  });
+});
 
 describe("buildSourceContext", () => {
   it("składa nagłówek, notatkę i strony", () => {

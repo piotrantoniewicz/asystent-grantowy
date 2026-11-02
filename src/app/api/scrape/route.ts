@@ -93,6 +93,11 @@ export async function POST(request: Request) {
   // sam tydzień to zapas przed typowym terminem naboru. Sprawdzamy to PRZED
   // limitem godzinowym, bo limit chroni cudze serwery przed zalewem zapytań,
   // a kopia z bazy w ogóle nie wychodzi w internet.
+  //
+  // Dla konkursu kopiujemy WYŁĄCZNIE prawdziwe pobranie (`wasCrawled`). Kopia
+  // dostaje własną, nową datę utworzenia — gdyby mogła być wzorem dla kolejnej
+  // kopii, dane sprzed miesięcy przechodziłyby co tydzień za „świeże" i nigdy
+  // nie zostałyby pobrane na nowo.
   const grantReuseCutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
   const reusableSource = !forceRefresh
     ? await prisma.scrapedSource.findFirst({
@@ -101,7 +106,9 @@ export async function POST(request: Request) {
           rootUrl: safeUrl.toString(),
           status: "done",
           conversation: { userId },
-          ...(kind === "grant" ? { createdAt: { gte: grantReuseCutoff } } : {}),
+          ...(kind === "grant"
+            ? { wasCrawled: true, createdAt: { gte: grantReuseCutoff } }
+            : {}),
         },
         orderBy: { createdAt: "desc" },
         include: { pages: true },
