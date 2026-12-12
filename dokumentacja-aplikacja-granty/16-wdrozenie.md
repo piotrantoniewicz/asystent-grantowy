@@ -55,6 +55,13 @@ testowe nie mieszały się z prawdziwymi klientami.
    Dzięki temu baza danych będzie automatycznie aktualizowana przy każdym
    wdrożeniu (bez tego trzeba by odpalać migracje ręcznie za każdym razem).
 
+   **Aktualizacja 2026-12-12:** komenda budowania jest teraz zapisana w repo
+   w `vercel.json` (`npm run build:vercel`) i ma pierwszeństwo przed tym polem
+   w panelu. Robi to samo co wyżej, ale najpierw uruchamia
+   `scripts/obudz-baze.mjs` — kilka prób połączenia z bazą (do 6 × 15 s,
+   z 5 s przerwy), bo uśpiona baza Neon potrafiła nie zdążyć odpowiedzieć
+   i deploy padał z błędem `P1001`.
+
 ---
 
 ## Krok 3 — Zmienne środowiskowe w Vercel
@@ -197,6 +204,12 @@ zakończeniu wróć do docelowej wartości.
 Wklej pełną treść błędu (z Vercel „Deployments" → wejdź w nieudany deploy → „Build
 Logs", albo z konsoli przeglądarki) i opisz, co robiłeś krok po kroku — narzędzie AI
 pomoże to zdiagnozować na miejscu.
+
+**Build pada z błędem `P1001` („Can't reach database server") albo na
+`[obudz-baze] ... nie odpowiedziała po 6 próbach`:** baza Neon nie odpowiada.
+Pojedynczy przypadek to zwykle uśpiona baza — kliknij „Redeploy". Jeśli się
+powtarza, sprawdź w panelu Neona, czy projekt nie jest wstrzymany (np. limit
+darmowego planu) i czy `DIRECT_URL` na Vercelu wskazuje właściwą bazę.
 
 **Build pada na `prisma migrate deploy` z błędem `P1002` / advisory lock timeout:**
 brakuje zmiennej `DIRECT_URL` (patrz Krok 3), jest ustawiona tylko dla jednego
