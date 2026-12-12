@@ -9,7 +9,9 @@ etapami wg `11-plan-pracy.md`.
 
 Next.js 16 ma zmiany łamiące kompatybilność względem danych treningowych modeli
 (API, konwencje, struktura plików) — przed pisaniem kodu sprawdź odpowiedni
-przewodnik w `node_modules/next/dist/docs/` (patrz `AGENTS.md`).
+przewodnik w `node_modules/next/dist/docs/`. Reguły Next.js (generuje je `next dev`):
+
+@AGENTS.md
 
 ## O właścicielu projektu
 
@@ -44,8 +46,9 @@ Minimum dodatkowych bibliotek.
    + `output_config.effort: "medium"` — `disabled` zwraca tam błąd 400. Na Haiku 5.5
    odwrotnie: `thinking: {type: "disabled"}` + `effort: "medium"` (`between_tools`
    to tam 400). Oba modele rozumują, gdy parametr pominąć — także klasyfikator
-   i streszczenia scrapera muszą brać ustawienia z `reasoningParams()`. Parametry wybiera wyłącznie `reasoningParams()`
-   w `src/lib/ai/client.ts`, identyczne w każdej rundzie pętli narzędzi
+   i streszczenia scrapera muszą brać ustawienia z `reasoningParams()`. Parametry
+   wybiera wyłącznie `reasoningParams()` w `src/lib/ai/client.ts`, identyczne
+   w każdej rundzie pętli narzędzi
    (szczegóły: `20-migracja-sonnet-5-5.md`).
    W rozmowie z wczytaną dokumentacją podział jest taki: **wyszukiwanie faktu
    w dokumentach → Haiku** (termin naboru, kwota, załączniki, kto może składać),
